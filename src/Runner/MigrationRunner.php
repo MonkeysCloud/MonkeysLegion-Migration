@@ -88,10 +88,11 @@ final class MigrationRunner
     /**
      * Rollback migrations.
      *
-     * @param int|null $steps Number of individual migrations to rollback (null = last batch).
-     * @param int|null $batch Specific batch number to rollback.
+     * @param int|null    $steps         Number of individual migrations to rollback (null = last batch).
+     * @param int|null    $batch         Specific batch number to rollback.
+     * @param string|null $migrationsDir Directory used to apply the migrations (null = legacy var/migrations).
      */
-    public function rollback(?int $steps = null, ?int $batch = null): RunResult
+    public function rollback(?int $steps = null, ?int $batch = null, ?string $migrationsDir = null): RunResult
     {
         $start = microtime(true);
 
@@ -110,8 +111,7 @@ final class MigrationRunner
         $executed = [];
         $failed   = [];
 
-        // Determine migration directory from existing files
-        $migDir = $this->guessMigrationDir();
+        $migDir = $migrationsDir ?? $this->guessMigrationDir();
 
         foreach ($migrations as $file) {
             try {
@@ -138,8 +138,10 @@ final class MigrationRunner
 
     /**
      * Reset: rollback all migrations.
+     *
+     * @param string|null $migrationsDir Directory used to apply the migrations (null = legacy var/migrations).
      */
-    public function reset(): RunResult
+    public function reset(?string $migrationsDir = null): RunResult
     {
         $start = microtime(true);
 
@@ -148,7 +150,7 @@ final class MigrationRunner
         $all      = array_reverse($this->tracker->getExecutedNames());
         $executed = [];
         $failed   = [];
-        $migDir   = $this->guessMigrationDir();
+        $migDir   = $migrationsDir ?? $this->guessMigrationDir();
 
         foreach ($all as $file) {
             try {
@@ -178,7 +180,7 @@ final class MigrationRunner
      */
     public function refresh(string $migrationsDir): RunResult
     {
-        $resetResult = $this->reset();
+        $resetResult = $this->reset($migrationsDir);
 
         if (!$resetResult->success) {
             return $resetResult;
@@ -290,8 +292,8 @@ final class MigrationRunner
             throw new RuntimeException("Migration file not found: {$path}");
         }
 
-        // Capture the return value of the file
-        $instance = require_once $path;
+        // Load a fresh migration object for every execution, including up/down in one process.
+        $instance = require $path;
 
         // Check if it is an object (the anonymous class instance)
         if (!is_object($instance)) {
