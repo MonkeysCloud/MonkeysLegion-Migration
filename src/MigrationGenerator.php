@@ -197,26 +197,12 @@ PHP;
      */
     public function backup(): string
     {
-        $schema    = $this->introspector->introspect();
-        $timestamp = (new DateTimeImmutable())->format('YmdHis');
-        $file      = base_path("var/backups/schema_{$timestamp}.sql");
+        $relativeDirectory = 'var/backups';
+        $directory = defined('ML_BASE_PATH') && function_exists('base_path')
+            ? base_path($relativeDirectory)
+            : getcwd() . '/' . $relativeDirectory;
 
-        $dir = dirname($file);
-        if (!is_dir($dir)) {
-            mkdir($dir, 0755, true);
-        }
-
-        $lines = ["-- Schema backup: {$timestamp}", "-- Driver: {$this->driver}", ''];
-
-        foreach ($schema as $tableName => $table) {
-            $lines[] = "-- Table: {$tableName}";
-            $lines[] = "-- Columns: " . implode(', ', $table->getColumnNames());
-            $lines[] = '';
-        }
-
-        file_put_contents($file, implode("\n", $lines));
-
-        return $file;
+        return (new Schema\SchemaBackup($this->db))->write($directory);
     }
 
     // ── Accessors for v2 components ───────────────────────────────
