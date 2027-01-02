@@ -36,6 +36,14 @@ For offline review, pass a plan produced by `SchemaDiffer` or built from the pac
 - The checker sees only metadata present in the plan and snapshot. For example, the current introspector does not preserve all column lengths/precision or full primary-key/index details. Explicit bounds checks need both old and new bounds; a missing bound is not assumed to be a default. Review rendered SQL, dependency constraints, application compatibility and rollback separately.
 - Raw SQL, hand-written PHP migrations (including generated files after editing), and rollback SQL are not lint inputs. Review the structured plan before generating a migration and review any later edits separately. This API does not register a CLI command.
 
+## Schema backup and restore
+
+`MigrationGenerator::backup()` writes a uniquely named SQL file in `var/backups/` and returns its path. Restore it into an **empty** database of the same engine. The file does not contain application rows; take a database-native full backup before destructive migrations.
+
+- SQLite: creating a backup requires SQLite 3.37 or newer. Run `sqlite3 restored.sqlite < path/to/backup.sql` to restore. The backup covers the main database's tables, indexes, views and triggers. Virtual tables require the same modules on the restore target, which recreate their own shadow tables.
+- MySQL: run `mysql restored_database < path/to/backup.sql` with your usual connection options. The backup covers base tables and their constraints and indexes, not views, routines, events or triggers. Quiesce concurrent schema changes before taking a backup.
+- PostgreSQL: install a compatible `pg_dump` on the host running the command. Run `psql -X -v ON_ERROR_STOP=1 -d restored_database -f path/to/backup.sql` with your usual connection options. The dump covers database schema but does not restore owners or grants. Framework connections with custom DSN options require a separately managed native backup.
+
 ## Tests
 
 ```sh
