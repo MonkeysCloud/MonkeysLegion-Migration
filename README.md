@@ -40,7 +40,7 @@ For offline review, pass a plan produced by `SchemaDiffer` or built from the pac
 
 `MigrationGenerator::backup()` writes a uniquely named SQL file in `var/backups/` and returns its path. Restore it into an **empty** database of the same engine. The file does not contain application rows; take a database-native full backup before destructive migrations.
 
-- SQLite: run `sqlite3 restored.sqlite < path/to/backup.sql`. The backup covers the main database's tables, indexes, views and triggers.
+- SQLite: creating a backup requires SQLite 3.37 or newer. Run `sqlite3 restored.sqlite < path/to/backup.sql` to restore. The backup covers the main database's tables, indexes, views and triggers. Virtual tables require the same modules on the restore target, which recreate their own shadow tables.
 - MySQL: run `mysql restored_database < path/to/backup.sql` with your usual connection options. The backup covers base tables and their constraints and indexes, not views, routines, events or triggers. Quiesce concurrent schema changes before taking a backup.
 - PostgreSQL: install a compatible `pg_dump` on the host running the command. Run `psql -X -v ON_ERROR_STOP=1 -d restored_database -f path/to/backup.sql` with your usual connection options. The dump covers database schema but does not restore owners or grants. Framework connections with custom DSN options require a separately managed native backup.
 

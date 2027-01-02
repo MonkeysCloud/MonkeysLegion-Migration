@@ -61,4 +61,48 @@ final class SchemaBackupTest extends TestCase
             rmdir($directory);
         }
     }
+
+    public function testSqliteBackupRestoresFts5WithoutExportingShadowTables(): void
+    {
+        if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+            self::markTestSkipped('PDO SQLite is not installed.');
+        }
+
+        $source = new PDO('sqlite::memory:');
+        try {
+            $source->exec('CREATE VIRTUAL TABLE documents USING fts5(body)');
+        } catch (PDOException $e) {
+            if (str_contains($e->getMessage(), 'no such module: fts5')) {
+                self::markTestSkipped('SQLite does not include FTS5.');
+            }
+            throw $e;
+        }
+        $source->exec("CREATE TABLE documents_archive (body TEXT); INSERT INTO documents VALUES ('source record')");
+        $connection = $this->createStub(ConnectionInterface::class);
+        $connection->method('pdo')->willReturn($source);
+        $directory = sys_get_temp_dir() . '/ml-schema-' . bin2hex(random_bytes(8));
+
+        try {
+            $file = (new SchemaBackup($connection))->write($directory);
+            $sql = file_get_contents($file);
+            self::assertIsString($sql);
+
+            $target = new PDO('sqlite::memory:');
+            $target->exec($sql);
+            self::assertStringNotContainsString('documents_data', $sql);
+            self::assertStringContainsString('CREATE TABLE documents_archive', $sql);
+            $rows = $target->query('SELECT COUNT(*) FROM documents');
+            self::assertInstanceOf(\PDOStatement::class, $rows);
+            self::assertSame(0, $rows->fetchColumn());
+            $target->exec("INSERT INTO documents VALUES ('restored record')");
+            $matches = $target->query("SELECT body FROM documents WHERE documents MATCH 'restored'");
+            self::assertInstanceOf(\PDOStatement::class, $matches);
+            self::assertSame('restored record', $matches->fetchColumn());
+        } finally {
+            foreach (glob($directory . '/*.sql') ?: [] as $file) {
+                unlink($file);
+            }
+            rmdir($directory);
+        }
+    }
 }

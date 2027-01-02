@@ -57,10 +57,20 @@ final readonly class SchemaBackup
 
     private function sqliteSql(PDO $pdo): string
     {
+        // The table-list pragma is the authoritative source for module-owned shadow tables.
+        $version = $pdo->getAttribute(PDO::ATTR_SERVER_VERSION);
+        if (!is_string($version) || version_compare($version, '3.37.0', '<')) {
+            throw new RuntimeException('SQLite schema backups require SQLite 3.37 or newer.');
+        }
+
         $objects = $pdo->query(<<<'SQL'
-            SELECT sql FROM main.sqlite_schema
-            WHERE sql IS NOT NULL AND substr(name, 1, 7) <> 'sqlite_'
-            ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 WHEN 'view' THEN 2 ELSE 3 END, rowid
+            SELECT object.sql FROM main.sqlite_schema AS object
+            WHERE object.sql IS NOT NULL AND substr(object.name, 1, 7) <> 'sqlite_'
+              AND NOT EXISTS (
+                  SELECT 1 FROM pragma_table_list AS tables
+                  WHERE tables.schema = 'main' AND tables.type = 'shadow' AND tables.name = object.tbl_name
+              )
+            ORDER BY CASE object.type WHEN 'table' THEN 0 WHEN 'index' THEN 1 WHEN 'view' THEN 2 ELSE 3 END, object.rowid
             SQL);
         if ($objects === false) {
             throw new RuntimeException('Could not read the SQLite schema.');
